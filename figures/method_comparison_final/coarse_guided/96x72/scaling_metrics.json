@@ -1,0 +1,124 @@
+{
+  "fine_grid": [
+    96,
+    72
+  ],
+  "coarse_grid": [
+    24,
+    18
+  ],
+  "coarse_factor": 4,
+  "dt_rom": 0.01,
+  "dt_coarse": 0.04,
+  "rom_steps": 600,
+  "coarse_steps": 150,
+  "check_every_steps": 4,
+  "initial_rank": 2,
+  "final_rank": 9,
+  "max_rank": 25,
+  "fixed_10_rank": 10,
+  "fixed_full_rank": 12,
+  "alpha": 0.0625,
+  "pod_tolerance": 0.0001,
+  "enrichment_tolerance": 0.001,
+  "threshold": 0.45255891145406435,
+  "training_discrepancy_max": 0.30170594096937625,
+  "initial_prediction_discrepancy": 0.007043365678957823,
+  "max_prediction_discrepancy": 0.4671227413486239,
+  "max_adaptive_error": 1.0658264868263048,
+  "final_adaptive_error": 0.7633731875053451,
+  "max_fixed_10_error": 1.7600851632300765,
+  "final_fixed_10_error": 1.672467453174163,
+  "max_fixed_10_projection_error": 0.9740238678498049,
+  "final_fixed_10_projection_error": 0.8753985394192357,
+  "max_fixed_full_error": 1.42601952489313,
+  "final_fixed_full_error": 1.0091430930828194,
+  "max_fixed_full_projection_error": 0.9182940320945111,
+  "final_fixed_full_projection_error": 0.7347691549652889,
+  "enrichment_events": [
+    {
+      "time": 5.04,
+      "discrepancy": 0.4671227413486239,
+      "threshold": 0.45255891145406435,
+      "rank_before": 2,
+      "rank_after": 4,
+      "modes_added": 2,
+      "singular_values": [
+        23.841734432002976,
+        2.648280746971951
+      ]
+    },
+    {
+      "time": 5.720000000000001,
+      "discrepancy": 0.45838825068337663,
+      "threshold": 0.45255891145406435,
+      "rank_before": 4,
+      "rank_after": 6,
+      "modes_added": 2,
+      "singular_values": [
+        18.8038352435394,
+        1.1166865743437908
+      ]
+    },
+    {
+      "time": 7.24,
+      "discrepancy": 0.4604576525274948,
+      "threshold": 0.45255891145406435,
+      "rank_before": 6,
+      "rank_after": 9,
+      "modes_added": 3,
+      "singular_values": [
+        11.000997595439499,
+        2.221899476129777,
+        0.4611429427731563
+      ]
+    }
+  ],
+  "calibration_rom_runtime_seconds": 0.012560582719743252,
+  "calibration_coarse_runtime_seconds": 0.012480332981795073,
+  "offline_precomputation_runtime_seconds": 0.04996495880186558,
+  "coarse_fom_runtime_seconds": 0.051293041091412306,
+  "adaptive_rom_runtime_seconds": 6.833098417147994,
+  "adaptive_total_runtime_seconds": 6.884391458239406,
+  "fixed_10_runtime_seconds": 0.004990458022803068,
+  "fixed_full_runtime_seconds": 0.006948750000447035,
+  "adaptive_total_with_precomputation_seconds": 6.934356417041272,
+  "calibration_coarse_audit": {
+    "max_picard_iterations": 3,
+    "max_relative_picard_update": 9.992429771629964e-05,
+    "max_relative_midpoint_residual": 1.5028072192151278e-06,
+    "failed_steps": 0
+  },
+  "prediction_coarse_audit": {
+    "max_picard_iterations": 4,
+    "max_relative_picard_update": 9.912765662472923e-05,
+    "max_relative_midpoint_residual": 1.0399227782141922e-05,
+    "failed_steps": 0
+  },
+  "final_reference_energy": 70.06865506737657,
+  "final_adaptive_energy": 76.88725539835016,
+  "final_fixed_10_energy": 145.11714767067292,
+  "final_fixed_full_energy": 24.529847353606094,
+  "final_reference_injection": 5.649868841792582,
+  "final_adaptive_injection": 40.77339208082475,
+  "final_fixed_10_injection": 96.78028264192727,
+  "final_fixed_full_injection": 9.923420762976699,
+  "final_reference_dissipation": 12.75224001463826,
+  "final_adaptive_dissipation": 31.090708031972017,
+  "final_fixed_10_dissipation": 96.55238482804722,
+  "final_fixed_full_dissipation": 20.43970500614316,
+  "training_duration_seconds": 2.0,
+  "prediction_duration_seconds": 6.0,
+  "training_fom_steps": 200,
+  "prediction_fom_steps": 600,
+  "training_snapshot_count": 41,
+  "training_snapshot_interval_seconds": 0.05,
+  "training_fom_runtime_seconds": 0.8962585418485105,
+  "reference_fom_runtime_seconds": 4.6817120420746505,
+  "offline_total_including_training_seconds": 0.9712644163519144,
+  "online_adaptive_total_seconds": 6.884391458239406,
+  "complete_adaptive_workflow_seconds": 7.855655874591321,
+  "fixed_10_rom_prediction_seconds": 0.004990458022803068,
+  "fixed_full_rom_prediction_seconds": 0.006948750000447035,
+  "reference_runtime_excluded_from_method_comparison": true
+}
