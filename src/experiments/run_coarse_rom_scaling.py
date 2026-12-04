@@ -206,7 +206,8 @@ def run_benchmark(args):
     precomputation = result["offline_precomputation_runtime_seconds"]
     coarse_prediction = result["coarse_fom_runtime_seconds"]
     adaptive_prediction = result["adaptive_rom_runtime_seconds"]
-    fixed_prediction = result["fixed_runtime_seconds"]
+    fixed_10_prediction = result["fixed_10_runtime_seconds"]
+    fixed_full_prediction = result["fixed_full_runtime_seconds"]
 
     offline_total = training_fom_runtime + calibration_rom + calibration_coarse + precomputation
     online_adaptive_total = coarse_prediction + adaptive_prediction
@@ -223,7 +224,8 @@ def run_benchmark(args):
         "offline_total_including_training_seconds": float(offline_total),
         "online_adaptive_total_seconds": float(online_adaptive_total),
         "complete_adaptive_workflow_seconds": float(complete_adaptive_total),
-        "fixed_rom_prediction_seconds": float(fixed_prediction),
+        "fixed_10_rom_prediction_seconds": float(fixed_10_prediction),
+        "fixed_full_rom_prediction_seconds": float(fixed_full_prediction),
         "reference_runtime_excluded_from_method_comparison": True,
     })
 
@@ -254,7 +256,8 @@ def run_benchmark(args):
     print(f"Coarse FOM prediction:      {coarse_prediction:.6f} s")
     print(f"Adaptive ROM prediction:    {adaptive_prediction:.6f} s")
     print(f"Adaptive online total:      {online_adaptive_total:.6f} s")
-    print(f"Fixed ROM prediction:       {fixed_prediction:.6f} s")
+    print(f"Fixed POD rank 10:          {fixed_10_prediction:.6f} s")
+    print(f"Fixed POD full:             {fixed_full_prediction:.6f} s")
 
     print("\nCOMPLETE WORKFLOW")
     print("-----------------")
@@ -267,7 +270,8 @@ def run_benchmark(args):
     print(f"Final rank:                 {result['final_rank']}")
     print(f"Enrichment events:          {len(result['enrichment_events'])}")
     print(f"Adaptive final error:       {result['final_adaptive_error']:.6e}")
-    print(f"Fixed ROM final error:      {result['final_fixed_error']:.6e}")
+    print(f"Fixed POD rank 10 error:    "f"{result['final_fixed_10_error']:.6e}")
+    print(f"Fixed POD full error:       "f"{result['final_fixed_full_error']:.6e}")
 
     print("\nSaved results to:")
     print(out)

@@ -143,7 +143,11 @@ def pod_energy_basis(S, ops, alpha, tolerance):
     rank = int(choose_number_of_modes(sigma, tolerance))
     rank = max(1, min(rank, V.shape[1]))
 
-    return V[:, :rank], sigma[:rank], sigma
+    # V is the tolerance-selected basis used by the adaptive method.
+    # V_full contains every numerically independent training POD mode.
+    V_full = V
+
+    return V[:, :rank], sigma[:rank], sigma, V_full
 
 
 def enrich_from_coarse_differences(rom, difference_snapshots, fine_model, coarse_model, ops, alpha, tolerance, max_rank):
@@ -301,71 +305,119 @@ def save_field_data(path, times, U, model):
 # =============================================================================
 
 def save_results(
-    out, times, adaptive_errors, fixed_errors, adaptive_projections, fixed_projections,
-    ranks, discrepancy_history, threshold, train_discrepancies, train_check_times,
-    U_ref, U_fixed, U_adaptive, model,
+    out, times, adaptive_errors, fixed_errors,
+    adaptive_projections, fixed_projections,
+    ranks, discrepancy_history, threshold,
+    train_discrepancies, train_check_times,
+    U_ref, fixed_solutions, U_adaptive, model,
 ):
     out.mkdir(parents=True, exist_ok=True)
 
     E_ref, I_ref, D_ref = diagnostics(U_ref, model)
-    E_fixed, I_fixed, D_fixed = diagnostics(U_fixed, model)
     E_adapt, I_adapt, D_adapt = diagnostics(U_adaptive, model)
 
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4))
+    fixed_diagnostics = {
+        name: diagnostics(U, model)
+        for name, U in fixed_solutions.items()
+    }
 
-    ax[0].semilogy(times, np.maximum(fixed_errors, 1e-16), label="Fixed POD")
-    ax[0].semilogy(times, np.maximum(adaptive_errors, 1e-16), label="Coarse-adaptive ROM")
+    # Relative error and projection error.
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4))
+
+    for name, label in [
+        ("fixed_10", "Fixed POD rank 10"),
+        ("fixed_full", "Fixed POD full"),
+    ]:
+        ax[0].semilogy(
+            times, np.maximum(fixed_errors[name], 1e-16), label=label
+        )
+        ax[1].semilogy(
+            times, np.maximum(fixed_projections[name], 1e-16), label=label
+        )
+
+    ax[0].semilogy(
+        times, np.maximum(adaptive_errors, 1e-16),
+        label="Coarse-guided adaptive"
+    )
+    ax[1].semilogy(
+        times, np.maximum(adaptive_projections, 1e-16),
+        label="Coarse-guided adaptive"
+    )
+
     ax[0].set_ylabel("Relative velocity error")
-    ax[0].legend()
-    ax[0].grid(True, alpha=0.3)
-
-    ax[1].semilogy(times, np.maximum(fixed_projections, 1e-16), label="Fixed POD")
-    ax[1].semilogy(times, np.maximum(adaptive_projections, 1e-16), label="Coarse-adaptive ROM")
     ax[1].set_ylabel("Projection error")
-    ax[1].legend()
-    ax[1].grid(True, alpha=0.3)
-
-    ax[2].step(times, ranks, where="post")
-    ax[2].set_ylabel("Adaptive ROM rank")
-    ax[2].grid(True, alpha=0.3)
 
     for axis in ax:
         axis.set_xlabel("Time")
+        axis.legend()
+        axis.grid(True, alpha=0.3)
 
     fig.tight_layout()
     fig.savefig(out / "comparison.png", dpi=180)
     plt.close(fig)
 
+    # Adaptive rank history.
     fig, ax = plt.subplots(figsize=(7, 4))
+    ax.step(times, ranks, where="post", label="Coarse-guided adaptive")
+    ax.set_xlabel("Time")
+    ax.set_ylabel("Adaptive ROM rank")
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(out / "rank_evolution.png", dpi=180)
+    plt.close(fig)
 
-    ax.plot(train_check_times, train_discrepancies, "--o", markersize=3, label="Training discrepancy")
+    # Coarse discrepancy history.
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.plot(
+        train_check_times, train_discrepancies,
+        "--o", markersize=3, label="Training discrepancy"
+    )
 
     if len(discrepancy_history):
         dh = np.asarray(discrepancy_history)
-        ax.plot(dh[:, 0], dh[:, 1], "-o", markersize=3, label="Online coarse discrepancy")
+        ax.plot(
+            dh[:, 0], dh[:, 1],
+            "-o", markersize=3, label="Online coarse discrepancy"
+        )
 
     ax.axhline(threshold, color="black", linestyle=":", label="Trigger threshold")
     ax.set_xlabel("Time")
     ax.set_ylabel("Relative coarse-grid discrepancy")
     ax.legend()
     ax.grid(True, alpha=0.3)
-
     fig.tight_layout()
     fig.savefig(out / "coarse_discrepancy.png", dpi=180)
     plt.close(fig)
 
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4))
-
+    # Energy, injection and dissipation.
     series = [
-        (E_ref, E_fixed, E_adapt, "Kinetic energy"),
-        (I_ref, I_fixed, I_adapt, "Forcing injection"),
-        (D_ref, D_fixed, D_adapt, "Viscous dissipation"),
+        (E_ref, "Kinetic energy"),
+        (I_ref, "Forcing injection"),
+        (D_ref, "Viscous dissipation"),
     ]
 
-    for axis, (ref, fixed, adaptive, ylabel) in zip(ax, series):
-        axis.plot(times, ref, label="Reference")
-        axis.plot(times, fixed, "--", label="Fixed POD")
-        axis.plot(times, adaptive, ":", label="Coarse-adaptive")
+    fig, ax = plt.subplots(1, 3, figsize=(15, 4))
+
+    for axis, (reference, ylabel), diagnostic_index in zip(
+        ax, series, range(3)
+    ):
+        axis.plot(times, reference, label="Fine FOM reference")
+
+        for name, label in [
+            ("fixed_10", "Fixed POD rank 10"),
+            ("fixed_full", "Fixed POD full"),
+        ]:
+            axis.plot(
+                times,
+                fixed_diagnostics[name][diagnostic_index],
+                "--",
+                label=label,
+            )
+
+        adaptive_values = (E_adapt, I_adapt, D_adapt)[diagnostic_index]
+        axis.plot(times, adaptive_values, ":", label="Coarse-guided adaptive")
+
         axis.set_xlabel("Time")
         axis.set_ylabel(ylabel)
         axis.legend()
@@ -375,26 +427,52 @@ def save_results(
     fig.savefig(out / "energy_diagnostics.png", dpi=180)
     plt.close(fig)
 
+    # Cumulative energy injection and dissipation.
     dt_values = np.diff(times)
 
     def cumulative_trapezoid(values):
-        return np.concatenate([[0.0], np.cumsum(0.5 * (values[1:] + values[:-1]) * dt_values)])
+        return np.concatenate([
+            [0.0],
+            np.cumsum(
+                0.5 * (values[1:] + values[:-1]) * dt_values
+            ),
+        ])
 
     cumulative = {
         "injection_reference": cumulative_trapezoid(I_ref),
-        "injection_fixed": cumulative_trapezoid(I_fixed),
+        "injection_fixed_10": cumulative_trapezoid(
+            fixed_diagnostics["fixed_10"][1]
+        ),
+        "injection_fixed_full": cumulative_trapezoid(
+            fixed_diagnostics["fixed_full"][1]
+        ),
         "injection_adaptive": cumulative_trapezoid(I_adapt),
         "dissipation_reference": cumulative_trapezoid(D_ref),
-        "dissipation_fixed": cumulative_trapezoid(D_fixed),
+        "dissipation_fixed_10": cumulative_trapezoid(
+            fixed_diagnostics["fixed_10"][2]
+        ),
+        "dissipation_fixed_full": cumulative_trapezoid(
+            fixed_diagnostics["fixed_full"][2]
+        ),
         "dissipation_adaptive": cumulative_trapezoid(D_adapt),
     }
 
     fig, ax = plt.subplots(1, 2, figsize=(12, 4))
 
-    for key, label in [("injection_reference", "Reference"), ("injection_fixed", "Fixed POD"), ("injection_adaptive", "Adaptive")]:
+    for key, label in [
+        ("injection_reference", "Fine FOM reference"),
+        ("injection_fixed_10", "Fixed POD rank 10"),
+        ("injection_fixed_full", "Fixed POD full"),
+        ("injection_adaptive", "Coarse-guided adaptive"),
+    ]:
         ax[0].plot(times, cumulative[key], label=label)
 
-    for key, label in [("dissipation_reference", "Reference"), ("dissipation_fixed", "Fixed POD"), ("dissipation_adaptive", "Adaptive")]:
+    for key, label in [
+        ("dissipation_reference", "Fine FOM reference"),
+        ("dissipation_fixed_10", "Fixed POD rank 10"),
+        ("dissipation_fixed_full", "Fixed POD full"),
+        ("dissipation_adaptive", "Coarse-guided adaptive"),
+    ]:
         ax[1].plot(times, cumulative[key], label=label)
 
     ax[0].set_ylabel("Cumulative energy injection")
@@ -409,46 +487,65 @@ def save_results(
     fig.savefig(out / "cumulative_energy_budget.png", dpi=180)
     plt.close(fig)
 
-    pd.DataFrame({
+    # Time histories.
+    history = {
         "time": times,
         "adaptive_error": adaptive_errors,
-        "fixed_error": fixed_errors,
         "adaptive_projection_error": adaptive_projections,
-        "fixed_projection_error": fixed_projections,
         "adaptive_rank": ranks,
-    }).to_csv(out / "time_history.csv", index=False)
+    }
+
+    for name in ("fixed_10", "fixed_full"):
+        history[f"{name}_error"] = fixed_errors[name]
+        history[f"{name}_projection_error"] = fixed_projections[name]
+
+    pd.DataFrame(history).to_csv(out / "time_history.csv", index=False)
 
     dh = np.asarray(discrepancy_history).reshape(-1, 2)
-    pd.DataFrame(dh, columns=["time", "coarse_discrepancy"]).to_csv(out / "coarse_discrepancy_history.csv", index=False)
-
-    pd.DataFrame({"time": train_check_times, "training_coarse_discrepancy": train_discrepancies}).to_csv(
-        out / "training_coarse_discrepancy.csv", index=False
-    )
+    pd.DataFrame(
+        dh, columns=["time", "coarse_discrepancy"]
+    ).to_csv(out / "coarse_discrepancy_history.csv", index=False)
 
     pd.DataFrame({
+        "time": train_check_times,
+        "training_coarse_discrepancy": train_discrepancies,
+    }).to_csv(out / "training_coarse_discrepancy.csv", index=False)
+
+    # Energy history.
+    energy_history = {
         "time": times,
         "reference_energy": E_ref,
-        "fixed_energy": E_fixed,
         "adaptive_energy": E_adapt,
         "reference_injection": I_ref,
-        "fixed_injection": I_fixed,
         "adaptive_injection": I_adapt,
         "reference_dissipation": D_ref,
-        "fixed_dissipation": D_fixed,
         "adaptive_dissipation": D_adapt,
         **cumulative,
-    }).to_csv(out / "energy_history.csv", index=False)
+    }
+
+    for name in ("fixed_10", "fixed_full"):
+        energy, injection, dissipation = fixed_diagnostics[name]
+        energy_history[f"{name}_energy"] = energy
+        energy_history[f"{name}_injection"] = injection
+        energy_history[f"{name}_dissipation"] = dissipation
+
+    pd.DataFrame(energy_history).to_csv(
+        out / "energy_history.csv", index=False
+    )
 
     return {
         "reference_energy": E_ref,
-        "fixed_energy": E_fixed,
         "adaptive_energy": E_adapt,
+        "fixed_10_energy": fixed_diagnostics["fixed_10"][0],
+        "fixed_full_energy": fixed_diagnostics["fixed_full"][0],
         "reference_injection": I_ref,
-        "fixed_injection": I_fixed,
         "adaptive_injection": I_adapt,
+        "fixed_10_injection": fixed_diagnostics["fixed_10"][1],
+        "fixed_full_injection": fixed_diagnostics["fixed_full"][1],
         "reference_dissipation": D_ref,
-        "fixed_dissipation": D_fixed,
         "adaptive_dissipation": D_adapt,
+        "fixed_10_dissipation": fixed_diagnostics["fixed_10"][2],
+        "fixed_full_dissipation": fixed_diagnostics["fixed_full"][2],
     }
 
 def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
@@ -464,9 +561,8 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
     ops = ops_from_ns2d(fine_model)
     alpha = float(get_alpha(fine_model))
 
-    V, _, _ = pod_energy_basis(S, ops, alpha, args.pod_tolerance)
+    V, _, _, V_full = pod_energy_basis(S, ops, alpha, args.pod_tolerance)
     initial_rom = build_rom(V, ops)
-
     if args.max_rank < initial_rom.r:
         raise ValueError(f"Maximum rank {args.max_rank} is smaller than initial rank {initial_rom.r}.")
 
@@ -681,45 +777,60 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
             if output_step >= event_step:
                 rank_history[idx] = event["rank_after"]
 
-    fixed_rom = build_rom(V, ops)
-    a_fixed0 = reduce_state(u0, fixed_rom)
 
-    warm = simulate_rom_fast(a_fixed0, dt, total_steps, fixed_rom, save_every=1)
-    jax.block_until_ready(warm)
+    fixed_rank = min(10, V_full.shape[1])
 
-    fixed_start = time.perf_counter()
-    _, A_fixed = simulate_rom_fast(a_fixed0, dt, total_steps, fixed_rom, save_every=1)
-    jax.block_until_ready(A_fixed)
-    fixed_runtime = time.perf_counter() - fixed_start
+    fixed_roms = {"fixed_10": build_rom(V_full[:, :fixed_rank], ops), "fixed_full": build_rom(V_full, ops),}
 
-    fixed_indices = np.asarray([int(round((float(t) - t0) / dt)) for t in times])
-    A_fixed_saved = A_fixed[jnp.asarray(fixed_indices)]
-    U_fixed = jax.vmap(lambda coeff: lift(coeff, fixed_rom), in_axes=0, out_axes=1)(A_fixed_saved)
+    fixed_solutions = {}
+    fixed_runtimes = {}
+
+    fixed_indices = np.asarray([
+        int(round((float(t) - t0) / dt))
+        for t in times
+    ])
+
+    for name, fixed_rom in fixed_roms.items():
+        a_fixed0 = reduce_state(u0, fixed_rom)
+
+        warm = simulate_rom_fast(a_fixed0, dt, total_steps, fixed_rom, save_every=1)
+        jax.block_until_ready(warm)
+
+        fixed_start = time.perf_counter()
+        _, A_fixed = simulate_rom_fast(a_fixed0, dt, total_steps, fixed_rom, save_every=1)
+        jax.block_until_ready(A_fixed)
+
+        fixed_runtimes[name] = time.perf_counter() - fixed_start
+        A_fixed_saved = A_fixed[jnp.asarray(fixed_indices)]
+
+        U_fixed_all = jax.vmap(lambda coeff: lift(coeff, fixed_rom),in_axes=0,out_axes=1,)(A_fixed_saved)
+
+        fixed_solutions[name] = U_fixed_all
+
+    U_fixed_10 = fixed_solutions["fixed_10"]
+    U_fixed_full = fixed_solutions["fixed_full"]
 
     print("\nPOST-PROCESSING")
     print("---------------")
     print("Calculating reference errors and projection errors...")
 
-    adaptive_errors = np.asarray([relative_error(U_adaptive[:, i], U_eval[:, i], fine_model) for i in range(len(times))])
-    fixed_errors = np.asarray([relative_error(U_fixed[:, i], U_eval[:, i], fine_model) for i in range(len(times))])
+    adaptive_errors = np.asarray([
+    relative_error(U_adaptive[:, i], U_eval[:, i], fine_model) for i in range(len(times))])
+
+    fixed_errors = {name: np.asarray([relative_error(U[:, i], U_eval[:, i], fine_model) for i in range(len(times)) ]) for name, U in fixed_solutions.items()}
 
     adaptive_projection_errors = np.full(len(times), np.nan)
-    fixed_projection_errors = np.asarray([projection_error(U_eval[:, i], fixed_rom, fine_model) for i in range(len(times))])
 
+    fixed_projection_errors = {name: np.asarray([ projection_error(U_eval[:, i], fixed_roms[name], fine_model) for i in range(len(times))]) for name in fixed_roms}
 
     args.out.mkdir(parents=True, exist_ok=True)
 
     save_field_data(args.out / "adaptive_fields.npz", times, U_adaptive, fine_model)
-    save_field_data(args.out / "fixed_fields.npz", times, U_fixed, fine_model)
+    save_field_data(args.out / "fixed_10_fields.npz", times, U_fixed_10, fine_model)
+    save_field_data(args.out / "fixed_full_fields.npz", times, U_fixed_full, fine_model)
     save_field_data(args.out / "reference_fields.npz", times, U_eval, fine_model)
 
-    energy_data = save_results(
-        out=args.out, times=times, adaptive_errors=adaptive_errors, fixed_errors=fixed_errors,
-        adaptive_projections=adaptive_projection_errors, fixed_projections=fixed_projection_errors,
-        ranks=rank_history, discrepancy_history=discrepancy_history, threshold=threshold,
-        train_discrepancies=train_discrepancies, train_check_times=train_check_times,
-        U_ref=U_eval, U_fixed=U_fixed, U_adaptive=U_adaptive, model=fine_model,
-    )
+    energy_data = save_results(out=args.out,times=times,adaptive_errors=adaptive_errors,fixed_errors=fixed_errors,adaptive_projections=adaptive_projection_errors,fixed_projections=fixed_projection_errors,ranks=rank_history,discrepancy_history=discrepancy_history,threshold=threshold,train_discrepancies=train_discrepancies,train_check_times=train_check_times,U_ref=U_eval,fixed_solutions=fixed_solutions,U_adaptive=U_adaptive,model=fine_model,)
 
     with open(args.out / "enrichment_events.json", "w") as f:
         json.dump(events, f, indent=2)
@@ -735,34 +846,78 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
         "rom_steps": int(total_steps),
         "coarse_steps": int(total_coarse_steps),
         "check_every_steps": int(args.check_every),
+
+        # Adaptive ROM ranks
         "initial_rank": int(initial_rank),
         "final_rank": int(rom.r),
         "max_rank": int(args.max_rank),
-        "fixed_rom_capacity": int(fixed_rom.capacity),
+
+        # Fixed POD ranks
+        "fixed_10_rank": int(fixed_rank),
+        "fixed_full_rank": int(V_full.shape[1]),
+
         "alpha": float(alpha),
+        "pod_tolerance": float(args.pod_tolerance),
+        "enrichment_tolerance": float(args.enrichment_tolerance),
         "threshold": float(threshold),
+
+        # Coarse discrepancy
         "training_discrepancy_max": float(np.max(train_discrepancies)),
         "initial_prediction_discrepancy": float(initial_discrepancy),
-        "max_prediction_discrepancy": float(np.max(discrepancy_values[:, 1])) if len(discrepancy_values) else float(initial_discrepancy),
+        "max_prediction_discrepancy": (
+            float(np.max(discrepancy_values[:, 1]))
+            if len(discrepancy_values)
+            else float(initial_discrepancy)
+        ),
+
+        # Adaptive accuracy
         "max_adaptive_error": float(np.max(adaptive_errors)),
         "final_adaptive_error": float(adaptive_errors[-1]),
-        "max_fixed_error": float(np.max(fixed_errors)),
-        "final_fixed_error": float(fixed_errors[-1]),
-        "max_fixed_projection_error": float(np.max(fixed_projection_errors)),
-        "final_fixed_projection_error": float(fixed_projection_errors[-1]),
+
+        # Fixed rank-10 accuracy
+        "max_fixed_10_error": float(np.max(fixed_errors["fixed_10"])),
+        "final_fixed_10_error": float(fixed_errors["fixed_10"][-1]),
+        "max_fixed_10_projection_error": float(
+            np.max(fixed_projection_errors["fixed_10"])
+        ),
+        "final_fixed_10_projection_error": float(
+            fixed_projection_errors["fixed_10"][-1]
+        ),
+
+        # Fixed full POD accuracy
+        "max_fixed_full_error": float(np.max(fixed_errors["fixed_full"])),
+        "final_fixed_full_error": float(fixed_errors["fixed_full"][-1]),
+        "max_fixed_full_projection_error": float(
+            np.max(fixed_projection_errors["fixed_full"])
+        ),
+        "final_fixed_full_projection_error": float(
+            fixed_projection_errors["fixed_full"][-1]
+        ),
+
+        # Enrichment
         "enrichment_events": events,
+
+        # Runtimes
         "calibration_rom_runtime_seconds": float(calibration_rom_runtime),
         "calibration_coarse_runtime_seconds": float(calibration_coarse_runtime),
         "offline_precomputation_runtime_seconds": float(precomputation_runtime),
         "coarse_fom_runtime_seconds": float(coarse_runtime),
         "adaptive_rom_runtime_seconds": float(adaptive_runtime),
-        "adaptive_total_runtime_seconds": float(coarse_runtime + adaptive_runtime),
-        "fixed_runtime_seconds": float(fixed_runtime),
-        "adaptive_total_with_precomputation_seconds": float(precomputation_runtime + coarse_runtime + adaptive_runtime),
+        "adaptive_total_runtime_seconds": float(
+            coarse_runtime + adaptive_runtime
+        ),
+        "fixed_10_runtime_seconds": float(fixed_runtimes["fixed_10"]),
+        "fixed_full_runtime_seconds": float(fixed_runtimes["fixed_full"]),
+        "adaptive_total_with_precomputation_seconds": float(
+            precomputation_runtime + coarse_runtime + adaptive_runtime
+        ),
+
+        # Coarse FOM convergence audits
         "calibration_coarse_audit": calibration_audit,
         "prediction_coarse_audit": prediction_audit,
     }
 
+    # Add final energy, injection and dissipation values.
     for key, values in energy_data.items():
         result[f"final_{key}"] = float(values[-1])
 
@@ -773,18 +928,40 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
     print(f"Offline precomputation:          {precomputation_runtime:.6f} s")
     print(f"Coarse FOM prediction:           {coarse_runtime:.6f} s")
     print(f"Adaptive ROM prediction:         {adaptive_runtime:.6f} s")
-    print(f"Adaptive total (without setup):  {coarse_runtime + adaptive_runtime:.6f} s")
-    print(f"Adaptive total (with setup):     {precomputation_runtime + coarse_runtime + adaptive_runtime:.6f} s")
-    print(f"Fixed ROM prediction:            {fixed_runtime:.6f} s")
+    print(
+        f"Adaptive total (without setup):  "
+        f"{coarse_runtime + adaptive_runtime:.6f} s"
+    )
+    print(
+        f"Adaptive total (with setup):     "
+        f"{precomputation_runtime + coarse_runtime + adaptive_runtime:.6f} s"
+    )
+    print(
+        f"Fixed POD rank 10 prediction:    "
+        f"{fixed_runtimes['fixed_10']:.6f} s"
+    )
+    print(
+        f"Fixed POD full prediction:       "
+        f"{fixed_runtimes['fixed_full']:.6f} s"
+    )
 
     print("\n============== ACCURACY RESULTS ==============")
-    print(f"Initial rank:              {initial_rank}")
-    print(f"Final rank:                {rom.r}")
-    print(f"Fixed matrix capacity:     {rom.capacity}")
+    print(f"Adaptive initial rank:     {initial_rank}")
+    print(f"Adaptive final rank:       {rom.r}")
+    print(f"Adaptive maximum capacity: {rom.capacity}")
     print(f"Enrichment events:         {len(events)}")
     print(f"Coarse threshold:          {threshold:.6e}")
     print(f"Adaptive final error:      {adaptive_errors[-1]:.6e}")
-    print(f"Fixed ROM final error:     {fixed_errors[-1]:.6e}")
+
+    print(
+        f"Fixed POD rank 10:         rank={fixed_rank}, "
+        f"final error={fixed_errors['fixed_10'][-1]:.6e}"
+    )
+    print(
+        f"Fixed POD full:            rank={V_full.shape[1]}, "
+        f"final error={fixed_errors['fixed_full'][-1]:.6e}"
+    )
+
     print(f"Results saved to:          {args.out}")
 
     return result

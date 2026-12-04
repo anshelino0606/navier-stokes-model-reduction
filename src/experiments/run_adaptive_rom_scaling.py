@@ -126,7 +126,7 @@ def pod_energy_basis(S, ops, alpha, tolerance):
     r = int(choose_number_of_modes(sigma, tolerance))
     r = max(1, min(r, V.shape[1]))
 
-    return V[:, :r], sigma[:r], sigma
+    return V[:, :r], sigma[:r], sigma, V
 
 
 def enrich_rom(rom, S, ops, alpha, tolerance):
@@ -171,13 +171,26 @@ def diagnostics(U, model):
 
 
 def save_field_data(path, times, U, model):
-    velocity = jax.vmap(lambda u: unflatten_velocity(u, model), in_axes=1, out_axes=0)(U)
+    velocity = jax.vmap(
+        lambda u: unflatten_velocity(u, model),
+        in_axes=1,
+        out_axes=0,
+    )(U)
+
     energy, injection, dissipation = diagnostics(U, model)
-    dt_values = np.diff(times)
 
-    cumulative_injection = np.concatenate([[0.0], np.cumsum(0.5 - (injection[1:] + injection[:-1]) - dt_values)])
-    cumulative_dissipation = np.concatenate([[0.0], np.cumsum(0.5 - (dissipation[1:] + dissipation[:-1]) - dt_values)])
-
+    np.savez_compressed(
+        path,
+        t=np.asarray(times),
+        velocity=np.asarray(velocity),
+        nx=model.nx,
+        ny=model.ny,
+        lx=model.lx,
+        ly=model.ly,
+        energy=energy,
+        injection=injection,
+        dissipation=dissipation,
+    )
     # np.savez_compressed(
     #     path,
     #     t=times,
@@ -193,20 +206,19 @@ def save_field_data(path, times, U, model):
     #     cumulative_dissipation=cumulative_dissipation,
     # )
 
-def save_plots(
-    out, times, U_ref, U_fixed, U_adapt, errors, projections,
-    fixed_rho, adapt_rho, ranks, model,
-):
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4))
+def save_plots(out, times, U_ref, U_fixed_10, U_fixed_full, U_adapt, errors, projections, fixed_rho_10, fixed_rho_full, adapt_rho, ranks, model,):
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4))
 
-    ax[0].semilogy(times, errors["fixed"], label="Fixed POD")
-    ax[0].semilogy(times, errors["adaptive"], label="Adaptive")
+    ax[0].semilogy(times, errors["fixed_10"], label="Fixed POD rank 10")
+    ax[0].semilogy(times, errors["fixed_full"], label="Fixed POD full")
+    ax[0].semilogy(times, errors["adaptive"], label="Residual adaptive")
     ax[0].set_xlabel("Time")
     ax[0].set_ylabel("Relative velocity error")
     ax[0].legend()
 
-    ax[1].semilogy(times, projections["fixed"], label="Fixed POD")
-    ax[1].semilogy(times, projections["adaptive"], label="Adaptive")
+    ax[1].semilogy(times, projections["fixed_10"], label="Fixed POD rank 10")
+    ax[1].semilogy(times, projections["fixed_full"], label="Fixed POD full")
+    ax[1].semilogy(times, projections["adaptive"], label="Residual adaptive")
     ax[1].set_xlabel("Time")
     ax[1].set_ylabel("Projection error")
     ax[1].legend()
@@ -218,14 +230,16 @@ def save_plots(
     fig.tight_layout()
     fig.savefig(out / "comparison.png", dpi=180)
     plt.close(fig)
-
     fig, ax = plt.subplots(figsize=(7, 4))
 
-    if len(fixed_rho):
-        ax.plot(*np.asarray(fixed_rho).T, label="Fixed POD")
+    if len(fixed_rho_10):
+        ax.plot(*np.asarray(fixed_rho_10).T, label="Fixed POD rank 10")
+
+    if len(fixed_rho_full):
+        ax.plot(*np.asarray(fixed_rho_full).T, label="Fixed POD full")
 
     if len(adapt_rho):
-        ax.plot(*np.asarray(adapt_rho).T, label="Adaptive")
+        ax.plot(*np.asarray(adapt_rho).T, label="Residual adaptive")
 
     ax.set_xlabel("Time")
     ax.set_ylabel(r"Residual indicator $\rho$")
@@ -236,7 +250,6 @@ def save_plots(
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(7, 4))
-
     ax.plot(times, ranks)
     ax.set_xlabel("Time")
     ax.set_ylabel("Adaptive rank")
@@ -246,22 +259,44 @@ def save_plots(
     plt.close(fig)
 
     E_ref, I_ref, D_ref = diagnostics(U_ref, model)
-    E_fixed, I_fixed, D_fixed = diagnostics(U_fixed, model)
+    E_fixed_10, I_fixed_10, D_fixed_10 = diagnostics(U_fixed_10, model)
+    E_fixed_full, I_fixed_full, D_fixed_full = diagnostics(U_fixed_full, model)
     E_adapt, I_adapt, D_adapt = diagnostics(U_adapt, model)
 
-    fig, ax = plt.subplots(1, 3, figsize=(15, 4))
+    pd.DataFrame({
+        "time": times,
+        "reference_energy": E_ref,
+        "fixed_10_energy": E_fixed_10,
+        "fixed_full_energy": E_fixed_full,
+        "adaptive_energy": E_adapt,
+        "reference_injection": I_ref,
+        "fixed_10_injection": I_fixed_10,
+        "fixed_full_injection": I_fixed_full,
+        "adaptive_injection": I_adapt,
+        "reference_dissipation": D_ref,
+        "fixed_10_dissipation": D_fixed_10,
+        "fixed_full_dissipation": D_fixed_full,
+        "adaptive_dissipation": D_adapt,
+    }).to_csv(out / "energy_history.csv", index=False)
+
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4))
 
     ax[0].plot(times, E_ref, label="Reference")
-    ax[0].plot(times, E_fixed, "--", label="Fixed POD")
-    ax[0].plot(times, E_adapt, ":", label="Adaptive")
+    ax[0].plot(times, E_fixed_10, "--", label="Fixed POD rank 10")
+    ax[0].plot(times, E_fixed_full, "-.", label="Fixed POD full")
+    ax[0].plot(times, E_adapt, ":", label="Residual adaptive")
     ax[0].set_ylabel("Kinetic energy")
 
     ax[1].plot(times, I_ref, label="Reference")
-    ax[1].plot(times, I_adapt, label="Adaptive")
+    ax[1].plot(times, I_fixed_10, "--", label="Fixed POD rank 10")
+    ax[1].plot(times, I_fixed_full, "-.", label="Fixed POD full")
+    ax[1].plot(times, I_adapt, ":", label="Residual adaptive")
     ax[1].set_ylabel("Injected power")
 
     ax[2].plot(times, D_ref, label="Reference")
-    ax[2].plot(times, D_adapt, label="Adaptive")
+    ax[2].plot(times, D_fixed_10, "--", label="Fixed POD rank 10")
+    ax[2].plot(times, D_fixed_full, "-.", label="Fixed POD full")
+    ax[2].plot(times, D_adapt, ":", label="Residual adaptive")
     ax[2].set_ylabel("Dissipation")
 
     for a in ax:
@@ -272,7 +307,6 @@ def save_plots(
     fig.savefig(out / "energy_diagnostics.png", dpi=180)
     plt.close(fig)
 
-
 def run_adaptive(t_train, S, t_ref, U_ref, model, args):
     ops = ops_from_ns2d(model)
 
@@ -280,7 +314,7 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
     T0 = float(t_train[-1])
     alpha = float(get_alpha(model))
 
-    V, sigma_initial, sigma_full = pod_energy_basis(S, ops, alpha, args.pod_tolerance)
+    V, sigma_initial, sigma_full, V_full = pod_energy_basis(S, ops, alpha, args.pod_tolerance)
     initial_rank = V.shape[1]
     rom = build_rom(V, ops)
 
@@ -399,68 +433,107 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
     U_adapt = jnp.stack([jnp.asarray(states[i]) for i in range(len(times))], axis=1)
     rank_history = np.asarray([ranks[i] for i in range(len(times))])
 
-    fixed_V, _, _ = pod_energy_basis(S, ops, alpha, args.pod_tolerance)
-    fixed_V = fixed_V[:, :initial_rank]
-    fixed_rom = build_rom(fixed_V, ops)
-    a_fixed0 = reduce_state(u0, fixed_rom)
+    fixed_rank = min(10, V_full.shape[1])
 
-    fixed_start = time.perf_counter()
-    _, A_fixed, _ = simulate_rom(a_fixed0, dt, total_steps, fixed_rom, save_every=1)
-    jax.block_until_ready(A_fixed)
-    fixed_runtime = time.perf_counter() - fixed_start
+    fixed_roms = {
+        "fixed_10": build_rom(V_full[:, :fixed_rank], ops),
+        "fixed_full": build_rom(V_full, ops),
+    }
 
-    U_fixed_all = jax.vmap(lambda coeff: lift(coeff, fixed_rom), in_axes=0, out_axes=1)(A_fixed)
+    fixed_solutions = {}
+    fixed_coefficients = {}
+    fixed_runtimes = {}
+
     sample_steps = [int(round((float(t) - T0) / dt)) for t in times]
-    U_fixed = U_fixed_all[:, jnp.asarray(sample_steps)]
 
-    errors = {
-        "fixed": [relative_error(U_fixed[:, i], U_eval[:, i], model) for i in range(len(times))],
-        "adaptive": [relative_error(U_adapt[:, i], U_eval[:, i], model) for i in range(len(times))],
-    }
+    for name, fixed_rom in fixed_roms.items():
+        a_fixed0 = reduce_state(u0, fixed_rom)
 
-    projections = {
-        "fixed": [projection_error(U_eval[:, i], fixed_rom, model) for i in range(len(times))],
-        "adaptive": [adaptive_projections[i] for i in range(len(times))],
-    }
+        warm = simulate_rom(
+            a_fixed0, dt, total_steps, fixed_rom, save_every=1
+        )
+        jax.block_until_ready(warm[1])
 
-    fixed_rho = [(T0 + i * dt, rho_value(fixed_rom, A_fixed[i], model)) for i in range(0, len(A_fixed), args.check_every)]
+        start = time.perf_counter()
+        _, A_fixed, _ = simulate_rom(
+            a_fixed0, dt, total_steps, fixed_rom, save_every=1
+        )
+        jax.block_until_ready(A_fixed)
+        fixed_runtimes[name] = time.perf_counter() - start
 
+        fixed_coefficients[name] = A_fixed
+
+        U_all = jax.vmap(
+            lambda coeff: lift(coeff, fixed_rom),
+            in_axes=0,
+            out_axes=1,
+        )(A_fixed)
+
+        fixed_solutions[name] = U_all[:, jnp.asarray(sample_steps)]
+
+    U_fixed_10 = fixed_solutions["fixed_10"]
+    U_fixed_full = fixed_solutions["fixed_full"]
+
+    errors = {"fixed_10": [relative_error(U_fixed_10[:, i], U_eval[:, i], model)for i in range(len(times))],
+        "fixed_full": [relative_error(U_fixed_full[:, i], U_eval[:, i], model) for i in range(len(times))],
+        "adaptive": [relative_error(U_adapt[:, i], U_eval[:, i], model) for i in range(len(times))],}
+
+    projections = {"fixed_10": [ projection_error(U_eval[:, i], fixed_roms["fixed_10"], model) for i in range(len(times))],
+        "fixed_full": [projection_error(U_eval[:, i], fixed_roms["fixed_full"], model) for i in range(len(times))],
+        "adaptive": [adaptive_projections[i] for i in range(len(times))],}
+
+    fixed_rho_10 = [(T0 + i * dt, rho_value(fixed_roms["fixed_10"], fixed_coefficients["fixed_10"][i], model)) for i in range(0, len(fixed_coefficients["fixed_10"]), args.check_every)]
+
+    fixed_rho_full = [(T0 + i * dt, rho_value(fixed_roms["fixed_full"], fixed_coefficients["fixed_full"][i], model)) for i in range(0, len(fixed_coefficients["fixed_full"]), args.check_every)]
 
     args.out.mkdir(parents=True, exist_ok=True)
 
     save_field_data(args.out / "adaptive_fields.npz", times, U_adapt, model)
-    save_plots(
-        args.out, times, U_eval, U_fixed, U_adapt, errors, projections,
-        fixed_rho, adapt_rho, rank_history, model,
-    )
+    save_plots(args.out,times,U_eval,U_fixed_10,U_fixed_full,U_adapt,errors,projections,fixed_rho_10,fixed_rho_full,adapt_rho,rank_history,model,)
 
     pd.DataFrame({
-        "time": times,
-        "fixed_error": errors["fixed"],
-        "adaptive_error": errors["adaptive"],
-        "fixed_projection_error": projections["fixed"],
-        "adaptive_projection_error": projections["adaptive"],
-        "adaptive_rank": rank_history,
+    "time": times,
+    "fixed_10_error": errors["fixed_10"],
+    "fixed_full_error": errors["fixed_full"],
+    "adaptive_error": errors["adaptive"],
+    "fixed_10_projection_error": projections["fixed_10"],
+    "fixed_full_projection_error": projections["fixed_full"],
+    "adaptive_projection_error": projections["adaptive"],
+    "adaptive_rank": rank_history,
     }).to_csv(args.out / "time_history.csv", index=False)
 
     result = {
-        "grid_nx": int(model.nx),
-        "grid_ny": int(model.ny),
-        "velocity_dofs": int(2 * model.nx * model.ny),
-        "initial_rank": int(initial_rank),
-        "final_rank": int(rom.r),
-        "alpha": float(alpha),
-        "pod_energy_tail_tolerance": float(args.pod_tolerance),
-        "threshold": float(tau),
-        "max_fixed_error": float(max(errors["fixed"])),
-        "final_fixed_error": float(errors["fixed"][-1]),
-        "max_adaptive_error": float(max(errors["adaptive"])),
-        "final_adaptive_error": float(errors["adaptive"][-1]),
-        "adaptive_runtime_seconds": float(adaptive_runtime),
-        "fixed_runtime_seconds": float(fixed_runtime),
-        "initial_singular_values": np.asarray(sigma_full).tolist(),
-        "initial_selected_singular_values": np.asarray(sigma_initial).tolist(),
-        "enrichment_events": events,
+    "grid_nx": int(model.nx),
+    "grid_ny": int(model.ny),
+    "velocity_dofs": int(2 * model.nx * model.ny),
+
+    "initial_rank": int(initial_rank),
+    "final_rank": int(rom.r),
+
+    "fixed_10_rank": int(fixed_rank),
+    "fixed_full_rank": int(V_full.shape[1]),
+
+    "alpha": float(alpha),
+    "pod_energy_tail_tolerance": float(args.pod_tolerance),
+    "threshold": float(tau),
+
+    "max_fixed_10_error": float(max(errors["fixed_10"])),
+    "final_fixed_10_error": float(errors["fixed_10"][-1]),
+
+    "max_fixed_full_error": float(max(errors["fixed_full"])),
+    "final_fixed_full_error": float(errors["fixed_full"][-1]),
+
+    "max_adaptive_error": float(max(errors["adaptive"])),
+    "final_adaptive_error": float(errors["adaptive"][-1]),
+
+    "fixed_10_runtime_seconds": float(fixed_runtimes["fixed_10"]),
+    "fixed_full_runtime_seconds": float(fixed_runtimes["fixed_full"]),
+    "adaptive_runtime_seconds": float(adaptive_runtime),
+
+    "initial_singular_values": np.asarray(sigma_full).tolist(),
+    "initial_selected_singular_values": np.asarray(sigma_initial).tolist(),
+
+    "enrichment_events": events,
     }
 
     with open(args.out / "metrics.json", "w") as f:
@@ -468,13 +541,22 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
 
     print("\nADAPTIVE ROM RESULTS")
     print("--------------------")
-    print(f"Initial rank:       {initial_rank}")
-    print(f"Final rank:         {rom.r}")
-    print(f"Enrichments:        {len(events)}")
-    print(f"Fixed final error:  {errors['fixed'][-1]:.6e}")
-    print(f"Adaptive final error: {errors['adaptive'][-1]:.6e}")
-    print(f"Adaptive runtime:   {adaptive_runtime:.3f} s")
-    print(f"Fixed runtime:      {fixed_runtime:.3f} s")
+    print(f"Initial adaptive rank: {initial_rank}")
+    print(f"Final adaptive rank:   {rom.r}")
+    print(f"Enrichments:           {len(events)}")
+
+    print(f"\nFixed POD rank 10 (actual rank {fixed_rank}):")
+    print(f"  Final error:         {errors['fixed_10'][-1]:.6e}")
+    print(f"  Runtime:             {fixed_runtimes['fixed_10']:.3f} s")
+
+    print(f"\nFixed POD full (rank {V_full.shape[1]}):")
+    print(f"  Final error:         {errors['fixed_full'][-1]:.6e}")
+    print(f"  Runtime:             {fixed_runtimes['fixed_full']:.3f} s")
+
+    print("\nResidual adaptive:")
+    print(f"  Final error:         {errors['adaptive'][-1]:.6e}")
+    print(f"  Runtime:             {adaptive_runtime:.3f} s")
+
     print(f"\nResults saved in: {args.out}")
 
     return result
@@ -626,7 +708,8 @@ def run_benchmark(args):
     print("\nROM PREDICTION COST")
     print("-------------------")
     print(f"Adaptive ROM:       {result['adaptive_runtime_seconds']:.6f} s")
-    print(f"Fixed ROM:          {result['fixed_runtime_seconds']:.6f} s")
+    print(f"Fixed POD rank 10:  {result['fixed_10_runtime_seconds']:.6f} s")
+    print(f"Fixed POD full:     {result['fixed_full_runtime_seconds']:.6f} s")
 
     print("\nACCURACY")
     print("--------")
@@ -634,7 +717,8 @@ def run_benchmark(args):
     print(f"Final rank:         {result['final_rank']}")
     print(f"Enrichment events:  {len(result['enrichment_events'])}")
     print(f"Adaptive final error: {result['final_adaptive_error']:.6e}")
-    print(f"Fixed final error:    {result['final_fixed_error']:.6e}")
+    print(f"Fixed rank-10 error:  {result['final_fixed_10_error']:.6e}")
+    print(f"Fixed full error:     {result['final_fixed_full_error']:.6e}")
 
     print("\nSaved results to:")
     print(out)
