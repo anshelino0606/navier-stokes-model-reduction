@@ -148,6 +148,7 @@ def plot_matched(histories, rank, alpha, coarse_only_csv, out_path):
         ax.semilogy(base["time"], base["coarse_only_error"], "k--", label=r"coarse FOM alone, $P u_c$")
         ax.semilogy(base["time"], base["coarse_resolution_floor"], "k:", label=r"coarse-band floor, $P R u_{ref}$")
 
+    ax.set_ylim(bottom=1e-4)
     ax.set_xlabel("t")
     ax.set_ylabel(r"$\|u - u_{ref}\|_M / \|u_{ref}\|_M$")
     ax.set_title(rf"Matched rank $r_{{\max}}={rank}$, $\alpha={alpha:.4g}$")

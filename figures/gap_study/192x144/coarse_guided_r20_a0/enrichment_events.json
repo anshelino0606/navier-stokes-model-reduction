@@ -1,0 +1,109 @@
+[
+  {
+    "time": 2.88,
+    "discrepancy": 0.02993581961864413,
+    "threshold": 0.029089371557316,
+    "rank_before": 3,
+    "rank_after": 4,
+    "modes_added": 1,
+    "singular_values": [
+      0.805807807876418
+    ]
+  },
+  {
+    "time": 3.76,
+    "discrepancy": 0.030096662925294344,
+    "threshold": 0.029089371557316,
+    "rank_before": 4,
+    "rank_after": 6,
+    "modes_added": 2,
+    "singular_values": [
+      0.8567753013071137,
+      0.057899466965055345
+    ]
+  },
+  {
+    "time": 4.52,
+    "discrepancy": 0.03143959644990266,
+    "threshold": 0.029089371557316,
+    "rank_before": 6,
+    "rank_after": 7,
+    "modes_added": 1,
+    "singular_values": [
+      0.8273166658170003
+    ]
+  },
+  {
+    "time": 5.04,
+    "discrepancy": 0.03459773878797303,
+    "threshold": 0.029089371557316,
+    "rank_before": 7,
+    "rank_after": 9,
+    "modes_added": 2,
+    "singular_values": [
+      0.8814768428981927,
+      0.05083051160880281
+    ]
+  },
+  {
+    "time": 5.5600000000000005,
+    "discrepancy": 0.0787101315115019,
+    "threshold": 0.029089371557316,
+    "rank_before": 9,
+    "rank_after": 11,
+    "modes_added": 2,
+    "singular_values": [
+      1.7577714085870386,
+      0.11576551068793316
+    ]
+  },
+  {
+    "time": 6.08,
+    "discrepancy": 0.4580004926664717,
+    "threshold": 0.029089371557316,
+    "rank_before": 11,
+    "rank_after": 13,
+    "modes_added": 2,
+    "singular_values": [
+      8.795344077197475,
+      1.0401753383244166
+    ]
+  },
+  {
+    "time": 6.6000000000000005,
+    "discrepancy": 0.6056494504179134,
+    "threshold": 0.029089371557316,
+    "rank_before": 13,
+    "rank_after": 16,
+    "modes_added": 3,
+    "singular_values": [
+      12.35166243646479,
+      2.622117587043947,
+      0.6140115660164057
+    ]
+  },
+  {
+    "time": 7.12,
+    "discrepancy": 0.33505237725050835,
+    "threshold": 0.029089371557316,
+    "rank_before": 16,
+    "rank_after": 19,
+    "modes_added": 3,
+    "singular_values": [
+      6.917546617057584,
+      1.7561255932986628,
+      0.42223727533643624
+    ]
+  },
+  {
+    "time": 7.64,
+    "discrepancy": 0.271488104723423,
+    "threshold": 0.029089371557316,
+    "rank_before": 19,
+    "rank_after": 20,
+    "modes_added": 1,
+    "singular_values": [
+      5.417197113190093
+    ]
+  }
+]
