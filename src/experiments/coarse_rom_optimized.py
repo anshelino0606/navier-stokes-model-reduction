@@ -548,6 +548,70 @@ def save_results(
         "fixed_full_dissipation": fixed_diagnostics["fixed_full"][2],
     }
 
+def coarse_only_baseline(coarse_states, U_eval, save_steps, ratio, t0, dt, adaptive_errors, fine_model, coarse_model):
+    """Compare the prolonged coarse FOM with the fine reference.
+
+    For every coarse step c whose time t0 + c * ratio * dt is a reference frame:
+
+      coarse_only_error = ||P u_c - u_ref||_M / ||u_ref||_M
+          error of simply running the coarse FOM and prolonging it;
+      resolution_floor  = ||P R u_ref - u_ref||_M / ||u_ref||_M
+          error of the exact solution restricted to the coarse band, i.e. the
+          best any field that only knows the coarse band can do.
+
+    Returns NaN statistics when no coarse step coincides with a reference frame.
+    """
+    rows = []
+    n_coarse = int(coarse_states.shape[0])
+
+    for c in range(n_coarse):
+        step = c * ratio
+        if step not in save_steps:
+            continue
+        idx = save_steps[step][0]
+        rows.append((c, idx))
+
+    if not rows:
+        nan = float("nan")
+        return {"history": {"time": []}, "frames": 0, "final_coarse_only_error": nan, "max_coarse_only_error": nan,
+                "mean_coarse_only_error": nan, "final_resolution_floor": nan, "max_resolution_floor": nan,
+                "mean_adaptive_error": nan}
+
+    coarse_idx = jnp.asarray([c for c, _ in rows])
+    ref_idx = jnp.asarray([i for _, i in rows])
+
+    U_ref_sel = U_eval[:, ref_idx]
+    U_coarse_fine = prolong_columns_to_fine(coarse_states[coarse_idx].T, coarse_model, fine_model)
+    U_band = prolong_columns_to_fine(restrict_basis_to_coarse(U_ref_sel, fine_model, coarse_model), coarse_model, fine_model)
+
+    def rel(A, B):
+        diff = A - B
+        num = jnp.sqrt(jnp.sum(diff * jax.vmap(lambda u: apply_M_flat(u, fine_model), in_axes=1, out_axes=1)(diff), axis=0))
+        den = jnp.sqrt(jnp.sum(B * jax.vmap(lambda u: apply_M_flat(u, fine_model), in_axes=1, out_axes=1)(B), axis=0))
+        return np.asarray(num / (den + 1e-12))
+
+    coarse_err = rel(U_coarse_fine, U_ref_sel)
+    floor = rel(U_band, U_ref_sel)
+    adaptive_sel = np.asarray(adaptive_errors)[np.asarray(ref_idx)]
+    times_sel = t0 + dt * ratio * np.asarray([c for c, _ in rows], dtype=float)
+
+    return {
+        "history": {
+            "time": times_sel,
+            "adaptive_error": adaptive_sel,
+            "coarse_only_error": coarse_err,
+            "coarse_resolution_floor": floor,
+        },
+        "frames": int(len(rows)),
+        "final_coarse_only_error": float(coarse_err[-1]),
+        "max_coarse_only_error": float(np.max(coarse_err)),
+        "mean_coarse_only_error": float(np.mean(coarse_err)),
+        "final_resolution_floor": float(floor[-1]),
+        "max_resolution_floor": float(np.max(floor)),
+        "mean_adaptive_error": float(np.mean(adaptive_sel)),
+    }
+
+
 def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
     dt = args.dt
     dt_coarse = args.dt_coarse
@@ -559,7 +623,9 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
     t0 = float(t_train[-1])
     coarse_model = make_coarse_model(fine_model, args.coarse_factor)
     ops = ops_from_ns2d(fine_model)
-    alpha = float(get_alpha(fine_model))
+    alpha_override = getattr(args, "alpha", None)
+    alpha = float(get_alpha(fine_model)) if alpha_override is None else float(alpha_override)
+    state_correction = bool(getattr(args, "state_correction", True))
 
     V, _, _, V_full = pod_energy_basis(S, ops, alpha, args.pod_tolerance)
     initial_rom = build_rom(V, ops)
@@ -581,6 +647,7 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
     print(f"Maximum capacity:{rom.capacity}")
     print(f"Training end:    {t0:.4f}")
     print(f"Alpha:           {alpha:.6e}")
+    print(f"State correction:{'on' if state_correction else 'off (ablation)'}")
     print(f"ROM dt:          {dt:g}")
     print(f"Coarse FOM dt:   {dt_coarse:g}")
     print(f"Check interval:  {args.check_every} ROM steps")
@@ -725,8 +792,10 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
                 a_new = jnp.zeros_like(a)
                 a_new = a_new.at[:old_rank].set(a[:old_rank])
 
-                # Apply the projected coarse-FOM state correction.
-                a_new = a_new.at[:rom_new.r].add(B_correction[:rom_new.r, :] @ correction_coarse)
+                # Apply the projected coarse-FOM state correction
+                # (skipped in the enrichment-only ablation).
+                if state_correction:
+                    a_new = a_new.at[:rom_new.r].add(B_correction[:rom_new.r, :] @ correction_coarse)
 
                 # Switch to the enriched ROM.
                 rom = rom_new
@@ -821,6 +890,9 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
 
     adaptive_projection_errors = np.full(len(times), np.nan)
 
+    print("Evaluating the coarse-FOM-only baseline...")
+    coarse_only = coarse_only_baseline(coarse_states, U_eval, save_steps, ratio, t0, dt, adaptive_errors, fine_model, coarse_model)
+
     fixed_projection_errors = {name: np.asarray([ projection_error(U_eval[:, i], fixed_roms[name], fine_model) for i in range(len(times))]) for name in fixed_roms}
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -834,6 +906,8 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
 
     with open(args.out / "enrichment_events.json", "w") as f:
         json.dump(events, f, indent=2)
+
+    pd.DataFrame(coarse_only["history"]).to_csv(args.out / "coarse_only_baseline.csv", index=False)
 
     discrepancy_values = np.asarray(discrepancy_history, dtype=float).reshape(-1, 2)
 
@@ -857,6 +931,7 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
         "fixed_full_rank": int(V_full.shape[1]),
 
         "alpha": float(alpha),
+        "state_correction": state_correction,
         "pod_tolerance": float(args.pod_tolerance),
         "enrichment_tolerance": float(args.enrichment_tolerance),
         "threshold": float(threshold),
@@ -893,6 +968,17 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
         "final_fixed_full_projection_error": float(
             fixed_projection_errors["fixed_full"][-1]
         ),
+
+        # Coarse-FOM-only baseline: prolonged coarse FOM P u_c compared with the
+        # fine reference, at the coarse steps that coincide with reference frames.
+        "coarse_only_compared_frames": coarse_only["frames"],
+        "final_coarse_only_error": coarse_only["final_coarse_only_error"],
+        "max_coarse_only_error": coarse_only["max_coarse_only_error"],
+        "mean_coarse_only_error": coarse_only["mean_coarse_only_error"],
+        "final_coarse_resolution_floor": coarse_only["final_resolution_floor"],
+        "max_coarse_resolution_floor": coarse_only["max_resolution_floor"],
+        "mean_adaptive_error_on_coarse_frames": coarse_only["mean_adaptive_error"],
+        "mean_adaptive_error": float(np.mean(adaptive_errors)),
 
         # Enrichment
         "enrichment_events": events,
@@ -952,6 +1038,8 @@ def run_experiment(t_train, S, t_ref, U_ref, fine_model, args):
     print(f"Enrichment events:         {len(events)}")
     print(f"Coarse threshold:          {threshold:.6e}")
     print(f"Adaptive final error:      {adaptive_errors[-1]:.6e}")
+    print(f"Coarse-FOM-only final err: {coarse_only['final_coarse_only_error']:.6e}")
+    print(f"Coarse resolution floor:   {coarse_only['final_resolution_floor']:.6e}")
 
     print(
         f"Fixed POD rank 10:         rank={fixed_rank}, "
@@ -981,6 +1069,9 @@ def main():
     parser.add_argument("--pod-tolerance", type=float, default=1e-4)
     parser.add_argument("--enrichment-tolerance", type=float, default=1e-3)
     parser.add_argument("--max-rank", type=int, default=25)
+    parser.add_argument("--alpha", type=float, default=None, help="POD weight alpha in M + alpha K (default 1/k_f^2)")
+    parser.add_argument("--no-state-correction", dest="state_correction", action="store_false",
+                        help="Ablation: enrich the basis but do not correct the reduced state")
     parser.add_argument("--out", type=Path, default=ROOT / "figures/coarse_rom_optimized")
 
     args = parser.parse_args()

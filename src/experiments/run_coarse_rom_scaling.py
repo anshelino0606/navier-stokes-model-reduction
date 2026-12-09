@@ -193,6 +193,7 @@ def run_benchmark(args):
         difference_window=args.difference_window, cooldown_steps=args.cooldown_steps,
         pod_tolerance=args.pod_tolerance, enrichment_tolerance=args.enrichment_tolerance,
         max_rank=args.max_rank, out=out,
+        alpha=args.alpha, state_correction=args.state_correction,
     )
 
     print("\n================================================")
@@ -295,6 +296,9 @@ def main():
     parser.add_argument("--pod-tolerance", type=float, default=1e-4)
     parser.add_argument("--enrichment-tolerance", type=float, default=1e-3)
     parser.add_argument("--max-rank", type=int, default=25)
+    parser.add_argument("--alpha", type=float, default=None, help="POD weight alpha in M + alpha K (default 1/k_f^2)")
+    parser.add_argument("--no-state-correction", dest="state_correction", action="store_false",
+                        help="Ablation: enrich the basis but do not correct the reduced state")
     parser.add_argument("--out", type=Path, default=ROOT / "figures/coarse_rom_384_288")
 
     args = parser.parse_args()

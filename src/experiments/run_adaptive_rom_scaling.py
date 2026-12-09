@@ -129,7 +129,7 @@ def pod_energy_basis(S, ops, alpha, tolerance):
     return V[:, :r], sigma[:r], sigma, V
 
 
-def enrich_rom(rom, S, ops, alpha, tolerance):
+def enrich_rom(rom, S, ops, alpha, tolerance, max_new=None):
     S_perp = project_snapshots(rom, S)
 
     if float(jnp.linalg.norm(S_perp)) <= 1e-14:
@@ -149,6 +149,10 @@ def enrich_rom(rom, S, ops, alpha, tolerance):
 
     p = int(choose_number_of_modes(sigma, tolerance))
     p = max(1, min(p, W.shape[1]))
+    if max_new is not None:
+        p = min(p, int(max_new))
+        if p <= 0:
+            return rom, rom.V[:, :0], jnp.array([])
 
     W = m_orthonormalize(W[:, :p], ops, against=rom.V)
     rom_new = extend_rom(rom, W, ops)
@@ -312,7 +316,9 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
 
     dt = args.dt
     T0 = float(t_train[-1])
-    alpha = float(get_alpha(model))
+    alpha_override = getattr(args, "alpha", None)
+    alpha = float(get_alpha(model)) if alpha_override is None else float(alpha_override)
+    max_rank = getattr(args, "max_rank", None)
 
     V, sigma_initial, sigma_full, V_full = pod_energy_basis(S, ops, alpha, args.pod_tolerance)
     initial_rank = V.shape[1]
@@ -320,6 +326,7 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
 
     print(f"\nUsing alpha = {alpha:.8e}")
     print(f"Initial POD rank = {initial_rank}")
+    print(f"Maximum rank     = {max_rank if max_rank is not None else 'unbounded'}")
 
     train_steps = int(round((T0 - float(t_train[0])) / dt))
     a_train = reduce_state(S[:, 0], rom)
@@ -385,6 +392,10 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
         if rho <= tau or step < cooldown_until:
             continue
 
+        # Rank cap: once the basis is full, no further FOM bursts are run.
+        if max_rank is not None and rom.r >= max_rank:
+            continue
+
         trigger_time = T0 + step * dt
         window_states = [u]
         u_fom = u
@@ -405,7 +416,8 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
         S_window = jnp.stack(window_states, axis=1)
         old_rank = rom.r
 
-        rom, W_new, sigma_new = enrich_rom(rom, S_window, ops, alpha, args.pod_tolerance)
+        max_new = None if max_rank is None else max_rank - rom.r
+        rom, W_new, sigma_new = enrich_rom(rom, S_window, ops, alpha, args.pod_tolerance, max_new=max_new)
         a = reduce_state(u_fom, rom)
         cooldown_until = step + args.cooldown_steps
 
@@ -514,6 +526,9 @@ def run_adaptive(t_train, S, t_ref, U_ref, model, args):
     "fixed_full_rank": int(V_full.shape[1]),
 
     "alpha": float(alpha),
+    "max_rank": None if max_rank is None else int(max_rank),
+    "fom_bursts": int(len(events)),
+    "mean_adaptive_error": float(np.mean(errors["adaptive"])),
     "pod_energy_tail_tolerance": float(args.pod_tolerance),
     "threshold": float(tau),
 
@@ -664,6 +679,7 @@ def run_benchmark(args):
         dt=dt, window_steps=args.window_steps, check_every=args.check_every,
         cooldown_steps=args.cooldown_steps, threshold_factor=args.threshold_factor,
         tau=args.tau, pod_tolerance=args.pod_tolerance, out=out,
+        alpha=args.alpha, max_rank=args.max_rank,
     )
 
     print("\n================================================")
@@ -740,6 +756,8 @@ def main():
     parser.add_argument("--threshold-factor", type=float, default=1.5)
     parser.add_argument("--tau", type=float, default=None)
     parser.add_argument("--pod-tolerance", type=float, default=1e-4)
+    parser.add_argument("--alpha", type=float, default=None, help="POD weight alpha in M + alpha K (default 1/k_f^2)")
+    parser.add_argument("--max-rank", type=int, default=None, help="Cap on the adaptive basis size (default: no cap)")
     parser.add_argument("--out", type=Path, default=ROOT / "figures/adaptive_rom")
 
     args = parser.parse_args()
