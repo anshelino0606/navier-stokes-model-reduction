@@ -1,0 +1,132 @@
+{
+  "fine_grid": [
+    192,
+    144
+  ],
+  "coarse_grid": [
+    48,
+    36
+  ],
+  "coarse_factor": 4,
+  "dt_rom": 0.01,
+  "dt_coarse": 0.04,
+  "rom_steps": 600,
+  "coarse_steps": 150,
+  "check_every_steps": 4,
+  "initial_rank": 2,
+  "final_rank": 12,
+  "max_rank": 20,
+  "fixed_10_rank": 10,
+  "fixed_full_rank": 12,
+  "alpha": 0.25,
+  "state_correction": true,
+  "pod_tolerance": 0.0001,
+  "enrichment_tolerance": 0.001,
+  "threshold": 0.4721848082110185,
+  "training_discrepancy_max": 0.314789872140679,
+  "initial_prediction_discrepancy": 0.006775108281700557,
+  "max_prediction_discrepancy": 0.7218037034391668,
+  "max_adaptive_error": 0.7187308640986024,
+  "final_adaptive_error": 0.3332380697413171,
+  "max_fixed_10_error": 1.7627078849364337,
+  "final_fixed_10_error": 1.6725290449576156,
+  "max_fixed_10_projection_error": 0.974020993899023,
+  "final_fixed_10_projection_error": 0.8753783858855874,
+  "max_fixed_full_error": 1.425978504016292,
+  "final_fixed_full_error": 1.0091135261615929,
+  "max_fixed_full_projection_error": 0.9183029089334149,
+  "final_fixed_full_projection_error": 0.7343952887149143,
+  "coarse_only_compared_frames": 151,
+  "final_coarse_only_error": 0.15157524392504798,
+  "max_coarse_only_error": 0.15157524392504798,
+  "mean_coarse_only_error": 0.046001374079419316,
+  "final_coarse_resolution_floor": 0.02485910809075096,
+  "max_coarse_resolution_floor": 0.09869234068582211,
+  "mean_adaptive_error_on_coarse_frames": 0.19695554887368114,
+  "mean_adaptive_error": 0.20185589912784302,
+  "enrichment_events": [
+    {
+      "time": 5.12,
+      "discrepancy": 0.4975421863195946,
+      "threshold": 0.4721848082110185,
+      "rank_before": 2,
+      "rank_after": 4,
+      "modes_added": 2,
+      "singular_values": [
+        39.8120228442499,
+        5.065946238794535
+      ]
+    },
+    {
+      "time": 5.800000000000001,
+      "discrepancy": 0.4816387496925152,
+      "threshold": 0.4721848082110185,
+      "rank_before": 4,
+      "rank_after": 6,
+      "modes_added": 2,
+      "singular_values": [
+        34.40373313928522,
+        4.728648889695385
+      ]
+    },
+    {
+      "time": 6.32,
+      "discrepancy": 0.7218037034391668,
+      "threshold": 0.4721848082110185,
+      "rank_before": 6,
+      "rank_after": 9,
+      "modes_added": 3,
+      "singular_values": [
+        49.58931643687828,
+        11.395580853602779,
+        2.5038420570551643
+      ]
+    },
+    {
+      "time": 6.96,
+      "discrepancy": 0.476556182990297,
+      "threshold": 0.4721848082110185,
+      "rank_before": 9,
+      "rank_after": 12,
+      "modes_added": 3,
+      "singular_values": [
+        36.73451288271908,
+        11.014371116871116,
+        3.6447672725714315
+      ]
+    }
+  ],
+  "calibration_rom_runtime_seconds": 0.008418691000088074,
+  "calibration_coarse_runtime_seconds": 0.06058784900005776,
+  "offline_precomputation_runtime_seconds": 0.034046816000000035,
+  "coarse_fom_runtime_seconds": 0.23464618999992126,
+  "adaptive_rom_runtime_seconds": 2.92996852400006,
+  "adaptive_total_runtime_seconds": 3.164614713999981,
+  "fixed_10_runtime_seconds": 0.0061575470001571375,
+  "fixed_full_runtime_seconds": 0.007215312999960588,
+  "adaptive_total_with_precomputation_seconds": 3.198661529999981,
+  "calibration_coarse_audit": {
+    "max_picard_iterations": 3,
+    "max_relative_picard_update": 9.466268606535716e-05,
+    "max_relative_midpoint_residual": 1.6200455054672894e-06,
+    "failed_steps": 0
+  },
+  "prediction_coarse_audit": {
+    "max_picard_iterations": 6,
+    "max_relative_picard_update": 9.997369270592337e-05,
+    "max_relative_midpoint_residual": 2.8891868950469825e-05,
+    "failed_steps": 0
+  },
+  "final_reference_energy": 70.02110829651934,
+  "final_adaptive_energy": 60.997268399028286,
+  "final_fixed_10_energy": 145.28247549235113,
+  "final_fixed_full_energy": 24.5452115771745,
+  "final_reference_injection": 5.715151784167045,
+  "final_adaptive_injection": 10.75607273573224,
+  "final_fixed_10_injection": 96.7276392316748,
+  "final_fixed_full_injection": 9.944088455166145,
+  "final_reference_dissipation": 12.725558168101145,
+  "final_adaptive_dissipation": 15.663724342523667,
+  "final_fixed_10_dissipation": 96.61876261767628,
+  "final_fixed_full_dissipation": 20.449081941339184
+}

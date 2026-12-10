@@ -1,0 +1,52 @@
+[
+  {
+    "time": 5.08,
+    "discrepancy": 0.4689214716444628,
+    "threshold": 0.4542719949364416,
+    "rank_before": 2,
+    "rank_after": 4,
+    "modes_added": 2,
+    "singular_values": [
+      24.221559019476285,
+      3.131012670296211
+    ]
+  },
+  {
+    "time": 5.800000000000001,
+    "discrepancy": 0.49630360479718183,
+    "threshold": 0.4542719949364416,
+    "rank_before": 4,
+    "rank_after": 6,
+    "modes_added": 2,
+    "singular_values": [
+      21.499615081537282,
+      2.9307574350412215
+    ]
+  },
+  {
+    "time": 6.32,
+    "discrepancy": 0.7249962759124136,
+    "threshold": 0.4542719949364416,
+    "rank_before": 6,
+    "rank_after": 9,
+    "modes_added": 3,
+    "singular_values": [
+      28.425347802186337,
+      6.260350199946286,
+      1.3833988046626335
+    ]
+  },
+  {
+    "time": 6.88,
+    "discrepancy": 0.45488220695209647,
+    "threshold": 0.4542719949364416,
+    "rank_before": 9,
+    "rank_after": 12,
+    "modes_added": 3,
+    "singular_values": [
+      19.58535518447731,
+      5.486034298311007,
+      1.5580485305537939
+    ]
+  }
+]
